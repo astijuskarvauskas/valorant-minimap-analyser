@@ -9,13 +9,13 @@ import re
 API_URL = 'https://valorant-api.com/v1/agents'
 result = requests.get(API_URL)
 data = result.json()
-
+    
 def safe_filename(name: str) -> str:
     return re.sub(r'[\\/:*?"<>|]', "-", name)
 
 def fetch_agent_icons():
     for agent in data['data']:
-        icon_url = agent['displayIcon']
+        icon_url = agent['minimapPortrait']
         name = safe_filename(agent['displayName'])
 
         dir = pathlib.Path("res") / "icons"
@@ -31,6 +31,9 @@ def main():
     fetch_agent_icons()
 if __name__ == '__main__':
     main()    
+
+
+
 
 
 # matchTemplate() stuff here...
