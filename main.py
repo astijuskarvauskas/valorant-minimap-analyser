@@ -15,7 +15,7 @@ def safe_filename(name: str) -> str:
 
 def fetch_agent_icons():
     for agent in data['data']:
-        icon_url = agent['minimapPortrait']
+        icon_url = agent['displayIconSmall']
         name = safe_filename(agent['displayName'])
 
         dir = pathlib.Path("res") / "icons"
@@ -31,11 +31,7 @@ def main():
     fetch_agent_icons()
 if __name__ == '__main__':
     main()    
-
-
-
-
-
+    
 # matchTemplate() stuff here...
 """
 void cv::matchTemplate
