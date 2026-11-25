@@ -66,20 +66,58 @@ def crop_agent_icons(src="res/icons", dst="res/templates", radius_frac=0.8):
         if img is None:
             continue
         h, w = img.shape[:2]
+
+        # TODO: quickly recap why we are choosing min of h, w
         radius = int(min(h, w) / 2 * radius_frac)
         cropped, mask = crop_circle(img, radius=radius)
         cv2.imwrite(str(dst / path.name), cropped)
         cv2.imwrite(str(dst / (path.stem + "_mask.png")), mask)
 
 
+"""
+Matches one cropped agent template against a frame at a fixed size (px diameter).
+Returns (score, (x, y)) where (x, y) is the centre of the best match in frame coordinates.
+Score is TM_CCOEFF_NORMED, so higher is better (max 1.0).
+"""
+#TODO: Read about the different 'matchTemplate' methods and why we are using the one we are
+def match_icon(frame: cv2.Mat, template: cv2.Mat, mask: cv2.Mat, size=17):
+    # drop alpha channel if present, template and frame must have same channel count
+    template = template[:, :, :3] #TODO: what is this indexing?
+
+    #TODO: what are these variables representing?
+    t = cv2.resize(template, (size, size), interpolation=cv2.INTER_AREA)
+    m = cv2.resize(mask, (size, size), interpolation=cv2.INTER_NEAREST)
+    m = (m > 127).astype(np.uint8) * 255
+
+    #TODO: exucse me?
+    r = cv2.matchTemplate(frame, t, cv2.TM_CCOEFF_NORMED, mask=m)
+    # masked CCOEFF_NORMED can produce nan/inf on flat regions
+    r = np.nan_to_num(r, nan=-1, posinf=-1, neginf=-1)
+
+    _, score, _, loc = cv2.minMaxLoc(r)
+    return score, (loc[0] + size // 2, loc[1] + size // 2)
+
+
+
 def main():
     if result.status_code != 200:
         print("Failed to fetch from API! Exiting! \n")
         return -1
-    
+
     fetch_agent_icons()
     crop_agent_icons()
 
+    frame = cv2.imread('res/frames/test_frame.png')
+    minimap = frame[0:510, 0:480]
+    template = cv2.imread('res/templates/Astra.png', cv2.IMREAD_UNCHANGED)
+    mask = cv2.imread('res/templates/Astra_mask.png', cv2.IMREAD_GRAYSCALE)
+    score, center = match_icon(minimap, template, mask)
+    print(f"Astra: score={score:.3f} at {center}")
+
+    # draw a red circle around the match on a copy of the frame (BGR, so red = (0, 0, 255))
+    annotated = frame.copy()
+    cv2.circle(annotated, center, 17 // 2 + 4, (0, 0, 255), thickness=1)
+    cv2.imwrite('res/frames/test_frame_matched.png', annotated)
 if __name__ == '__main__':
     main()        
 
@@ -96,8 +134,6 @@ mask out the ring,
 and try a few scales before template matching works well against VOD frames. 
 Compression in YouTube footage will make that harder still.
 """
-
-
 
 """
 NOTE: Template Matching is a method for searching and finding the location of a template image in a larger image.
