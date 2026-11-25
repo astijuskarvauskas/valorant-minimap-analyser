@@ -13,6 +13,11 @@ data = result.json()
 def safe_filename(name: str) -> str:
     return re.sub(r'[\\/:*?"<>|]', "-", name)
 def fetch_agent_icons():
+    """
+    TODO: Don't fetch if files are already here.
+    Also, do we even need to fetch? The end goal is to have this service running on web. 
+    Assets shouldn't be getting fetched more than once... 
+    """
     for agent in data['data']:
         icon_url = agent['displayIconSmall']
         name = safe_filename(agent['displayName'])
@@ -25,10 +30,10 @@ def fetch_agent_icons():
 
 """
 This function returns blacked out image and mask.
-Mask is to be used to distinguish between pixels that are black due to cropping 
+Mask is to be used to distinguish between pixels that are black due to discarding 
 and pixels that were in the original image that happen to be be black.
 """
-def crop_circle(img, center=None, radius=None):
+def crop_circle(img: cv2.Mat, center=None, radius=None): 
     h, w = img.shape[:2]
     if center is None:
         center = (w // 2, h // 2)
@@ -48,11 +53,33 @@ def crop_circle(img, center=None, radius=None):
     # discard pixels outside circle
     return cv2.bitwise_and(img, img, mask=mask), mask
 
+"""
+This function crops the agent icons fetched from the val-api, only if they are on disk.
+Returns both the cropped image and the mask, to prevent having to recompute later
+"""
+def crop_agent_icons(src="res/icons", dst="res/templates", radius_frac=0.8):
+    src, dst = pathlib.Path(src), pathlib.Path(dst)
+    dst.mkdir(parents=True, exist_ok=True)
+
+    for path in src.glob("*.png"):
+        img = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+        if img is None:
+            continue
+        h, w = img.shape[:2]
+        radius = int(min(h, w) / 2 * radius_frac)
+        cropped, mask = crop_circle(img, radius=radius)
+        cv2.imwrite(str(dst / path.name), cropped)
+        cv2.imwrite(str(dst / (path.stem + "_mask.png")), mask)
+
+
 def main():
     if result.status_code != 200:
         print("Failed to fetch from API! Exiting! \n")
         return -1
+    
     fetch_agent_icons()
+    crop_agent_icons()
+
 if __name__ == '__main__':
     main()        
 
@@ -86,5 +113,3 @@ void cv::matchTemplate
     InputArray mask = noArray() 
 )
 """
-
-
