@@ -4,7 +4,8 @@ import requests
 import pathlib
 import os
 import urllib
-import re
+
+import utility
 
 API_URL = 'https://valorant-api.com/v1/agents'
 result = requests.get(API_URL)
@@ -12,8 +13,6 @@ data = result.json()
 
 # TODO: Define default game settings (default radar zoom / size) in order to abstract cropping functionality out
 
-def safe_filename(name: str) -> str:
-    return re.sub(r'[\\/:*?"<>|]', "-", name)
 
 def fetch_agent_icons():
     """
@@ -23,7 +22,7 @@ def fetch_agent_icons():
     """
     for agent in data['data']:
         icon_url = agent['displayIconSmall']
-        name = safe_filename(agent['displayName'])
+        name = utility.safe_filename(agent['displayName'])
 
         dir = pathlib.Path("res") / "icons"
         dir.mkdir(parents=True, exist_ok=True)
