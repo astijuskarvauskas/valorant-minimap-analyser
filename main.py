@@ -10,8 +10,11 @@ API_URL = 'https://valorant-api.com/v1/agents'
 result = requests.get(API_URL)
 data = result.json()
 
+# TODO: Define default game settings (default radar zoom / size) in order to abstract cropping functionality out
+
 def safe_filename(name: str) -> str:
     return re.sub(r'[\\/:*?"<>|]', "-", name)
+
 def fetch_agent_icons():
     """
     TODO: Don't fetch if files are already here.
@@ -67,7 +70,6 @@ def crop_agent_icons(src="res/icons", dst="res/templates", radius_frac=0.8):
             continue
         h, w = img.shape[:2]
 
-        # TODO: quickly recap why we are choosing min of h, w
         radius = int(min(h, w) / 2 * radius_frac)
         cropped, mask = crop_circle(img, radius=radius)
         cv2.imwrite(str(dst / path.name), cropped)
@@ -79,25 +81,31 @@ Matches one cropped agent template against a frame at a fixed size (px diameter)
 Returns (score, (x, y)) where (x, y) is the centre of the best match in frame coordinates.
 Score is TM_CCOEFF_NORMED, so higher is better (max 1.0).
 """
-#TODO: Read about the different 'matchTemplate' methods and why we are using the one we are
+# TODO: Read about the different 'matchTemplate' methods and why we are using the one we are
 def match_icon(frame: cv2.Mat, template: cv2.Mat, mask: cv2.Mat, size=17):
-    # drop alpha channel if present, template and frame must have same channel count
-    template = template[:, :, :3] #TODO: what is this indexing?
+    # keep all rows and columns, but only [0..2] channels (drops alpha channel) 
+    template = template[:, :, :3]
 
-    #TODO: what are these variables representing?
+    # preliminary check: matchTemplate requires matching channel counts
+    frame_channel = frame.shape[2] if frame.ndim == 3 else 1
+    template_channel = template.shape[2] if template.ndim == 3 else 1
+    if frame_channel != template_channel:
+        raise ValueError(f"Channel count mismatch: frame has {frame_channel}, template has {template_channel}")
+
+    # resizing our template and mask to 17px as that is the icon size provided in 'frames/test_frame.png'
     t = cv2.resize(template, (size, size), interpolation=cv2.INTER_AREA)
     m = cv2.resize(mask, (size, size), interpolation=cv2.INTER_NEAREST)
+
+    # keep a template pixel if it's more than 50% opaque, and ignore it otherwise
     m = (m > 127).astype(np.uint8) * 255
 
-    #TODO: exucse me?
-    r = cv2.matchTemplate(frame, t, cv2.TM_CCOEFF_NORMED, mask=m)
+    result = cv2.matchTemplate(frame, t, cv2.TM_CCOEFF_NORMED, mask=m)
     # masked CCOEFF_NORMED can produce nan/inf on flat regions
-    r = np.nan_to_num(r, nan=-1, posinf=-1, neginf=-1)
+    result = np.nan_to_num(result, nan=-1, posinf=-1, neginf=-1)
 
-    _, score, _, loc = cv2.minMaxLoc(r)
-    return score, (loc[0] + size // 2, loc[1] + size // 2)
-
-
+    # 'location' is top-left
+    _, score, _, location = cv2.minMaxLoc(result)
+    return score, (location[0] + size // 2, location[1] + size // 2)
 
 def main():
     if result.status_code != 200:
